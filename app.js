@@ -1,8 +1,11 @@
 (() => {
   "use strict";
 
-  // Multilingual "I Love You" phrase collections
+  // Phrase collections
   const PHRASES = {
+    battles: [
+      "I will fight my own battles"
+    ],
     signature: [
       "I love you",
       "Je t'aime",
@@ -98,9 +101,9 @@
     sourceImage: null,
     sourceAspect: 0.82,
     renderMode: "detail",
-    colorMode: "rosegold-cyan",
+    colorMode: "original",
     bgColor: "#000000",
-    language: "signature",
+    language: "battles",
     customText: "",
     density: 118,
     fontScale: 0.96,
@@ -1347,12 +1350,23 @@
   }
 
   function useSamplePortrait() {
-    const sample = createSamplePortrait();
-    state.sourceImage = sample;
-    state.sourceAspect = sample.width / sample.height;
-    imageStatus.textContent = "Showing built-in sample portrait";
-    buildTokens();
-    triggerAssemble();
+    const img = new Image();
+    img.onload = () => {
+      state.sourceImage = img;
+      state.sourceAspect = img.naturalWidth / img.naturalHeight;
+      imageStatus.textContent = "Showing default portrait";
+      buildTokens();
+      triggerAssemble();
+    };
+    img.onerror = () => {
+      const sample = createSamplePortrait();
+      state.sourceImage = sample;
+      state.sourceAspect = sample.width / sample.height;
+      imageStatus.textContent = "Showing built-in sample portrait";
+      buildTokens();
+      triggerAssemble();
+    };
+    img.src = "sample.jpg?v=1";
   }
 
   function triggerAssemble() {
@@ -1605,7 +1619,7 @@
       renderDetailCanvas(detailCanvas, detailCtx, 1400);
 
       const link = document.createElement("a");
-      link.download = `i-love-you-studio-uhd-${Date.now()}.png`;
+      link.download = `3d-text-portrait-uhd-${Date.now()}.png`;
       link.href = outCanvas.toDataURL("image/png");
       link.click();
       return;
@@ -1624,7 +1638,7 @@
     state.scatter = prevScatter;
 
     const link = document.createElement("a");
-    link.download = `i-love-you-3d-portrait-${Date.now()}.png`;
+    link.download = `3d-text-portrait-${Date.now()}.png`;
     link.href = exportCanvas.toDataURL("image/png");
     link.click();
   });

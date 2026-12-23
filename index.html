@@ -8,7 +8,7 @@
     content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none';"
   />
   <meta name="referrer" content="no-referrer" />
-  <title>I Love You — 3D Multilingual Portrait Studio</title>
+  <title>3D Text Portrait Studio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -25,7 +25,7 @@
 
       <div class="top-badge">
         <span class="dot"></span>
-        <span>3D Multilingual Text Portrait</span>
+        <span>3D Holographic Text Portrait</span>
       </div>
 
       <div class="viewport-hint" id="viewportHint">
@@ -55,8 +55,8 @@
     <aside class="controls-panel" id="controlsPanel">
       <header class="panel-header">
         <div>
-          <h1>I Love You <span class="accent">3D</span></h1>
-          <p class="subtitle">Turn any portrait into living love text</p>
+          <h1>Text Portrait <span class="accent">3D</span></h1>
+          <p class="subtitle">Turn any portrait into living typography</p>
         </div>
       </header>
 
@@ -80,8 +80,9 @@
 
       <!-- 2. Languages -->
       <section class="control-group">
-        <label class="group-title" for="languageSet">Languages</label>
+        <label class="group-title" for="languageSet">Text / Languages</label>
         <select id="languageSet" class="select-input">
+          <option value="battles" selected>I will fight my own battles</option>
           <option value="signature">Signature 5 (EN · FR · ES · HI · KO)</option>
           <option value="all">All Languages (40+)</option>
           <option value="indian">Indian Languages</option>
@@ -111,8 +112,8 @@
 
         <label class="field-label">Color Palette</label>
         <div class="swatch-grid" id="colorModes">
-          <button class="chip active" data-color="rosegold-cyan" type="button">Rose-Gold & Cyan</button>
-          <button class="chip" data-color="original" type="button">Original</button>
+          <button class="chip" data-color="rosegold-cyan" type="button">Rose-Gold & Cyan</button>
+          <button class="chip active" data-color="original" type="button">Original</button>
           <button class="chip" data-color="rose" type="button">Neon Rose</button>
           <button class="chip" data-color="gold" type="button">Gold</button>
           <button class="chip" data-color="cyber" type="button">Cyber</button>
@@ -228,6 +229,6 @@
     </aside>
   </div>
 
-  <script src="app.js?v=8"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>
