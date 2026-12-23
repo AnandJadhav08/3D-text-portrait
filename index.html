@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>I Love You — 3D Multilingual Portrait Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@500;700&family=Noto+Sans+Devanagari:wght@500;700&family=Noto+Sans+JP:wght@500;700&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+Tamil:wght@500;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="style.css?v=4" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Main Interactive 3D Viewport -->
+    <main class="viewport" id="viewport">
+      <canvas id="portraitCanvas"></canvas>
+
+      <div class="top-badge">
+        <span class="dot"></span>
+        <span>3D Multilingual Text Portrait</span>
+      </div>
+
+      <div class="viewport-hint" id="viewportHint">
+        Drag to rotate in 3D · Scroll to zoom · Drop any photo here
+      </div>
+
+      <!-- Drag & Drop Overlay -->
+      <div class="drop-overlay" id="dropOverlay">
+        <div class="drop-card">
+          <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <h3>Drop your photo here</h3>
+          <p>JPG, PNG, or WebP · Stays 100% private in your browser</p>
+        </div>
+      </div>
+
+      <!-- Floating Mobile Toggle -->
+      <button class="panel-toggle" id="panelToggle" type="button" aria-label="Toggle controls">
+        Controls
+      </button>
+    </main>
+
+    <!-- Studio Controls Sidebar -->
+    <aside class="controls-panel" id="controlsPanel">
+      <header class="panel-header">
+        <div>
+          <h1>I Love You <span class="accent">3D</span></h1>
+          <p class="subtitle">Turn any portrait into living love text</p>
+        </div>
+      </header>
+
+      <!-- 1. Photo Input -->
+      <section class="control-group">
+        <label class="group-title">Photo</label>
+        <div class="photo-actions">
+          <label class="btn btn-primary" for="imageInput">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+            Upload Photo
+          </label>
+          <input id="imageInput" type="file" accept="image/jpeg,image/png,image/webp" hidden />
+          <button id="sampleBtn" class="btn btn-secondary" type="button">Sample</button>
+        </div>
+        <p class="helper-text" id="imageStatus">Showing built-in sample portrait</p>
+      </section>
+
+      <!-- 2. Languages -->
+      <section class="control-group">
+        <label class="group-title" for="languageSet">Languages</label>
+        <select id="languageSet" class="select-input">
+          <option value="signature">Signature 5 (EN · FR · ES · HI · KO)</option>
+          <option value="all">All Languages (40+)</option>
+          <option value="indian">Indian Languages</option>
+          <option value="global">Global Favorites (Latin)</option>
+          <option value="asian">East & South Asian</option>
+          <option value="european">European</option>
+          <option value="custom">Custom Text Only</option>
+        </select>
+
+        <label class="field-label" for="customText">Mix in name or custom text</label>
+        <input
+          id="customText"
+          class="text-input"
+          type="text"
+          placeholder="e.g. Ananya, Forever, Always"
+          maxlength="80"
+        />
+      </section>
+
+      <!-- 3. Color & Background -->
+      <section class="control-group">
+        <label class="group-title">Appearance</label>
+        <div class="swatch-grid" id="renderModes">
+          <button class="chip active" data-mode="detail" type="button">Fine Detail Match</button>
+          <button class="chip" data-mode="words" type="button">3D Words</button>
+        </div>
+
+        <label class="field-label">Color Palette</label>
+        <div class="swatch-grid" id="colorModes">
+          <button class="chip active" data-color="rosegold-cyan" type="button">Rose-Gold & Cyan</button>
+          <button class="chip" data-color="original" type="button">Original</button>
+          <button class="chip" data-color="rose" type="button">Neon Rose</button>
+          <button class="chip" data-color="gold" type="button">Gold</button>
+          <button class="chip" data-color="cyber" type="button">Cyber</button>
+          <button class="chip" data-color="mono" type="button">White</button>
+        </div>
+
+        <label class="field-label">Background</label>
+        <div class="bg-swatches" id="bgModes">
+          <button class="bg-dot active" data-bg="#000000" style="background:#000000" title="Pure Jet-Black" type="button"></button>
+          <button class="bg-dot" data-bg="#14040a" style="background:#14040a" title="Deep Wine" type="button"></button>
+          <button class="bg-dot" data-bg="#060b18" style="background:#060b18" title="Midnight Blue" type="button"></button>
+          <button class="bg-dot" data-bg="#0d0618" style="background:#0d0618" title="Royal Plum" type="button"></button>
+          <button class="bg-dot" data-bg="#f8f6f4" style="background:#f8f6f4" title="Warm White" type="button"></button>
+        </div>
+      </section>
+
+      <!-- 4. Typography & 3D Depth Sliders -->
+      <section class="control-group">
+        <label class="group-title">3D & Detail</label>
+
+        <div class="slider-row">
+          <div class="slider-head">
+            <span>Detail / Density</span>
+            <span id="densityVal">118</span>
+          </div>
+          <input id="density" type="range" min="45" max="170" value="118" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head">
+            <span>Text Size</span>
+            <span id="fontSizeVal">0.96×</span>
+          </div>
+          <input id="fontSize" type="range" min="65" max="180" value="96" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head">
+            <span>3D Depth Relief</span>
+            <span id="depthVal">135</span>
+          </div>
+          <input id="depth" type="range" min="0" max="320" value="135" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head">
+            <span>Contrast</span>
+            <span id="contrastVal">1.28</span>
+          </div>
+          <input id="contrast" type="range" min="60" max="220" value="128" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head">
+            <span>Brightness</span>
+            <span id="brightnessVal">1.06</span>
+          </div>
+          <input id="brightness" type="range" min="50" max="180" value="106" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head">
+            <span>Glow</span>
+            <span id="glowVal">6</span>
+          </div>
+          <input id="glow" type="range" min="0" max="18" value="6" />
+        </div>
+      </section>
+
+      <!-- 5. Motion & View -->
+      <section class="control-group">
+        <label class="group-title">Motion</label>
+        <div class="toggle-list">
+          <label class="toggle-item">
+            <span>Auto 3D Sway</span>
+            <input id="autoRotate" type="checkbox" checked />
+          </label>
+          <label class="toggle-item">
+            <span>Hover Auto-Zoom</span>
+            <input id="hoverZoom" type="checkbox" checked />
+          </label>
+          <label class="toggle-item">
+            <span>Holographic Glow & Depth</span>
+            <input id="holoMode" type="checkbox" checked />
+          </label>
+          <label class="toggle-item">
+            <span>Invert Depth (Pop Shadows)</span>
+            <input id="invertDepth" type="checkbox" />
+          </label>
+          <label class="toggle-item">
+            <span>Show Subtle Photo Underlay</span>
+            <input id="showUnderlay" type="checkbox" />
+          </label>
+        </div>
+
+        <div class="btn-row">
+          <button id="assembleBtn" class="btn btn-secondary" type="button">✨ Replay 3D Assemble</button>
+          <button id="resetViewBtn" class="btn btn-secondary" type="button">Reset View</button>
+        </div>
+      </section>
+
+      <!-- 6. Export -->
+      <section class="control-group export-group">
+        <button id="exportBtn" class="btn btn-export" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          Download High-Res PNG
+        </button>
+      </section>
+    </aside>
+  </div>
+
+  <script src="app.js?v=8"></script>
+</body>
+</html>
