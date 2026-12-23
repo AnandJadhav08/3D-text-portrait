@@ -75,6 +75,13 @@
   const assembleBtn = document.getElementById("assembleBtn");
   const resetViewBtn = document.getElementById("resetViewBtn");
   const exportBtn = document.getElementById("exportBtn");
+  const ownerVerifyBtn = document.getElementById("ownerVerifyBtn");
+  const ownerAuthBox = document.getElementById("ownerAuthBox");
+  const ownerPassInput = document.getElementById("ownerPassInput");
+  const ownerUnlockBtn = document.getElementById("ownerUnlockBtn");
+  const ownerVerifierBox = document.getElementById("ownerVerifierBox");
+  const verifyStegoInput = document.getElementById("verifyStegoInput");
+  const stegoStatus = document.getElementById("stegoStatus");
   const panelToggle = document.getElementById("panelToggle");
   const controlsPanel = document.getElementById("controlsPanel");
 
@@ -99,6 +106,7 @@
   // State
   const state = {
     sourceImage: null,
+    isUploadedImage: false,
     sourceAspect: 0.82,
     renderMode: "detail",
     colorMode: "original",
@@ -1311,6 +1319,124 @@
   const uploadLimiter = createRateLimiter(5, 30000);   // 5 uploads / 30s
   const exportLimiter = createRateLimiter(4, 20000);   // 4 UHD exports / 20s
   const assembleLimiter = createRateLimiter(5, 10000); // 5 replays / 10s
+  const verifyLimiter = createRateLimiter(6, 20000);   // 6 watermark checks / 20s
+  const ownerAuthLimiter = createRateLimiter(5, 30000); // 5 password attempts / 30s
+  // Client-side SHA-256 hash of owner passphrase (UI gate only — static sites cannot keep secrets from DevTools)
+  const OWNER_PASS_SHA256 = "c496bd9ad7327b60b77630887b18af2608ff214a7397df6e19f1926ae4687942";
+  let ownerUnlocked = false;
+
+  async function sha256Hex(text) {
+    const bytes = new TextEncoder().encode(text);
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  }
+
+  // Lossless LSB Steganography (RGB least-significant bits; invisible to the eye)
+  const STEGO_MAGIC = "3DTP1:";
+  const STEGO_MAX_BYTES = 4096;
+  const PROJECT_ATTRIBUTION = Object.freeze({
+    app: "3D Text Portrait Studio",
+    username: "AnandJadhav08",
+    githubProfile: "https://github.com/AnandJadhav08",
+    repoName: "3D-text-portrait",
+    repoUrl: "https://github.com/AnandJadhav08/3D-text-portrait",
+    deployUrl: "https://anandjadhav08.github.io/3D-text-portrait/"
+  });
+
+  function embedStegoMetadata(targetCtx, width, height) {
+    const payload = {
+      ...PROJECT_ATTRIBUTION,
+      source: state.isUploadedImage ? "uploaded-image" : "default-sample",
+      renderMode: state.renderMode,
+      colorMode: state.colorMode,
+      language: state.language,
+      exportedAt: new Date().toISOString()
+    };
+
+    const encoder = new TextEncoder();
+    const magicBytes = encoder.encode(STEGO_MAGIC);
+    const jsonBytes = encoder.encode(JSON.stringify(payload));
+    const len = jsonBytes.length;
+
+    const frame = new Uint8Array(magicBytes.length + 4 + len);
+    frame.set(magicBytes, 0);
+    frame[magicBytes.length] = (len >>> 24) & 0xff;
+    frame[magicBytes.length + 1] = (len >>> 16) & 0xff;
+    frame[magicBytes.length + 2] = (len >>> 8) & 0xff;
+    frame[magicBytes.length + 3] = len & 0xff;
+    frame.set(jsonBytes, magicBytes.length + 4);
+
+    const totalBits = frame.length * 8;
+    const imgData = targetCtx.getImageData(0, 0, width, height);
+    const data = imgData.data;
+    const capacityBits = Math.floor(data.length / 4) * 3; // RGB channels only (skip Alpha)
+    if (totalBits > capacityBits) return false;
+
+    let bitIdx = 0;
+    for (let p = 0; p < data.length && bitIdx < totalBits; p += 4) {
+      for (let c = 0; c < 3 && bitIdx < totalBits; c++) {
+        const byteIdx = bitIdx >>> 3;
+        const bitPos = 7 - (bitIdx & 7);
+        const bit = (frame[byteIdx] >>> bitPos) & 1;
+        data[p + c] = (data[p + c] & 0xfe) | bit;
+        bitIdx++;
+      }
+    }
+
+    targetCtx.putImageData(imgData, 0, 0);
+    return true;
+  }
+
+  function extractStegoMetadata(img) {
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(img, 0, 0);
+    const data = g.getImageData(0, 0, c.width, c.height).data;
+    const maxReadableBits = Math.floor(data.length / 4) * 3;
+
+    const readBytes = (startByte, count) => {
+      const out = new Uint8Array(count);
+      const startBit = startByte * 8;
+      const endBit = startBit + count * 8;
+      if (endBit > maxReadableBits) return null;
+
+      for (let bitIdx = startBit; bitIdx < endBit; bitIdx++) {
+        const rgbIdx = bitIdx;
+        const pixelIdx = Math.floor(rgbIdx / 3);
+        const channel = rgbIdx % 3;
+        const bit = data[pixelIdx * 4 + channel] & 1;
+        const rel = bitIdx - startBit;
+        const bytePos = rel >>> 3;
+        const bitPos = 7 - (rel & 7);
+        out[bytePos] |= bit << bitPos;
+      }
+      return out;
+    };
+
+    const decoder = new TextDecoder();
+    const headerBytes = readBytes(0, STEGO_MAGIC.length + 4);
+    if (!headerBytes) return null;
+
+    const magic = decoder.decode(headerBytes.subarray(0, STEGO_MAGIC.length));
+    if (magic !== STEGO_MAGIC) return null;
+
+    const o = STEGO_MAGIC.length;
+    const len =
+      ((headerBytes[o] << 24) >>> 0) +
+      (headerBytes[o + 1] << 16) +
+      (headerBytes[o + 2] << 8) +
+      headerBytes[o + 3];
+    if (len <= 0 || len > STEGO_MAX_BYTES) return null;
+
+    const bodyBytes = readBytes(STEGO_MAGIC.length + 4, len);
+    if (!bodyBytes) return null;
+
+    return JSON.parse(decoder.decode(bodyBytes));
+  }
 
   function loadImageFile(file) {
     if (!file) return;
@@ -1339,6 +1465,7 @@
       };
       img.onload = () => {
         state.sourceImage = img;
+        state.isUploadedImage = true;
         state.sourceAspect = img.naturalWidth / img.naturalHeight;
         imageStatus.textContent = `Loaded: ${file.name} (${img.naturalWidth}×${img.naturalHeight})`;
         buildTokens();
@@ -1353,6 +1480,7 @@
     const img = new Image();
     img.onload = () => {
       state.sourceImage = img;
+      state.isUploadedImage = false;
       state.sourceAspect = img.naturalWidth / img.naturalHeight;
       imageStatus.textContent = "Showing default portrait";
       buildTokens();
@@ -1361,6 +1489,7 @@
     img.onerror = () => {
       const sample = createSamplePortrait();
       state.sourceImage = sample;
+      state.isUploadedImage = false;
       state.sourceAspect = sample.width / sample.height;
       imageStatus.textContent = "Showing built-in sample portrait";
       buildTokens();
@@ -1615,6 +1744,10 @@
       outCtx.imageSmoothingQuality = "high";
       outCtx.drawImage(uhdCanvas, 0, 0);
 
+      // Embed invisible LSB steganography with GitHub/repo/deploy attribution
+      embedStegoMetadata(outCtx, w, h);
+      stegoStatus.textContent = "High-res PNG downloaded.";
+
       // Restore live photo buffer so sliders stay consistent
       renderDetailCanvas(detailCanvas, detailCtx, 1400);
 
@@ -1637,10 +1770,112 @@
     renderFrame(exportCtx, outW, outH, 1, true);
     state.scatter = prevScatter;
 
+    // Embed invisible LSB steganography with GitHub/repo/deploy attribution
+    embedStegoMetadata(exportCtx, outW, outH);
+    stegoStatus.textContent = "High-res PNG downloaded.";
+
     const link = document.createElement("a");
     link.download = `3d-text-portrait-${Date.now()}.png`;
     link.href = exportCanvas.toDataURL("image/png");
     link.click();
+  });
+
+  // Owner Verification Gate (hides verifier UI until unlocked)
+  ownerVerifyBtn.addEventListener("click", () => {
+    if (ownerUnlocked) {
+      ownerVerifierBox.hidden = !ownerVerifierBox.hidden;
+      return;
+    }
+    ownerAuthBox.hidden = !ownerAuthBox.hidden;
+    if (!ownerAuthBox.hidden) {
+      ownerPassInput.focus();
+    }
+    stegoStatus.textContent = "";
+  });
+
+  async function tryUnlockOwner() {
+    const gate = ownerAuthLimiter.tryAcquire();
+    if (!gate.allowed) {
+      stegoStatus.textContent = `Too many attempts — wait ${gate.retrySec}s.`;
+      return;
+    }
+    const candidate = ownerPassInput.value;
+    ownerPassInput.value = "";
+    if (!candidate) {
+      stegoStatus.textContent = "Enter owner password.";
+      return;
+    }
+    try {
+      const hashHex = await sha256Hex(candidate);
+      if (hashHex === OWNER_PASS_SHA256) {
+        ownerUnlocked = true;
+        ownerAuthBox.hidden = true;
+        ownerVerifierBox.hidden = false;
+        ownerVerifyBtn.textContent = "Owner Mode Unlocked";
+        stegoStatus.textContent = "Unlocked. Select any PNG to verify watermark.";
+      } else {
+        stegoStatus.textContent = "Access denied: incorrect password.";
+      }
+    } catch {
+      stegoStatus.textContent = "Verification unavailable in this browser context.";
+    }
+  }
+
+  ownerUnlockBtn.addEventListener("click", tryUnlockOwner);
+  ownerPassInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      tryUnlockOwner();
+    }
+  });
+
+  // Verify Hidden Watermark (reads LSB steganography back from any exported PNG)
+  verifyStegoInput.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    verifyStegoInput.value = "";
+    if (!ownerUnlocked) {
+      stegoStatus.textContent = "Owner verification required.";
+      return;
+    }
+    if (!file) return;
+    if (file.type !== "image/png") {
+      stegoStatus.textContent = "Select a PNG exported from this studio.";
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      stegoStatus.textContent = "File too large (max 15 MB).";
+      return;
+    }
+    const gate = verifyLimiter.tryAcquire();
+    if (!gate.allowed) {
+      stegoStatus.textContent = `Please wait ${gate.retrySec}s before checking again.`;
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onerror = () => {
+      stegoStatus.textContent = "Could not read PNG file.";
+    };
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onerror = () => {
+        stegoStatus.textContent = "Invalid or corrupted PNG file.";
+      };
+      img.onload = () => {
+        try {
+          const meta = extractStegoMetadata(img);
+          if (!meta) {
+            stegoStatus.textContent = "No hidden watermark found in this PNG.";
+            return;
+          }
+          stegoStatus.textContent = `Verified: ${meta.username} | ${meta.repoName} | ${meta.deployUrl} | ${meta.repoUrl} | ${meta.source}`;
+        } catch {
+          stegoStatus.textContent = "Watermark data could not be decoded.";
+        }
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
   });
 
   // Mobile drawer toggle

@@ -15,7 +15,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@500;700&family=Noto+Sans+Devanagari:wght@500;700&family=Noto+Sans+JP:wght@500;700&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+Tamil:wght@500;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
   <div class="app-shell">
@@ -225,10 +225,32 @@
           </svg>
           Download High-Res PNG
         </button>
+        <button id="ownerVerifyBtn" class="btn btn-secondary" type="button" style="width:100%;">
+          Verify by Owner
+        </button>
+        <div id="ownerAuthBox" hidden style="display:flex; flex-direction:column; gap:8px;">
+          <input
+            id="ownerPassInput"
+            class="text-input"
+            type="password"
+            placeholder="Enter owner password"
+            autocomplete="off"
+          />
+          <button id="ownerUnlockBtn" class="btn btn-primary" type="button" style="width:100%;">
+            Unlock Verifier
+          </button>
+        </div>
+        <div id="ownerVerifierBox" hidden>
+          <label class="btn btn-secondary" for="verifyStegoInput" style="width:100%;">
+            Select PNG to Verify
+          </label>
+          <input id="verifyStegoInput" type="file" accept="image/png" hidden />
+        </div>
+        <p class="helper-text" id="stegoStatus"></p>
       </section>
     </aside>
   </div>
 
-  <script src="app.js?v=9"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>
