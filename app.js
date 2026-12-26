@@ -82,6 +82,8 @@
   const ownerVerifierBox = document.getElementById("ownerVerifierBox");
   const verifyStegoInput = document.getElementById("verifyStegoInput");
   const stegoStatus = document.getElementById("stegoStatus");
+  const zoomInBtn = document.getElementById("zoomInBtn");
+  const zoomOutBtn = document.getElementById("zoomOutBtn");
   const panelToggle = document.getElementById("panelToggle");
   const controlsPanel = document.getElementById("controlsPanel");
 
@@ -131,7 +133,11 @@
     targetPitch: -0.04,
     zoom: 1,
     targetZoom: 1,
-    // Smooth cursor auto-zoom focus state
+    panX: 0,
+    panY: 0,
+    targetPanX: 0,
+    targetPanY: 0,
+    // Smooth cursor auto-zoom focus state (mouse only; mobile uses pinch/double-tap)
     isHovering: false,
     hoverX: 0.5,
     hoverY: 0.5,
@@ -1029,8 +1035,8 @@
     const cosP = Math.cos(pitch);
     const sinP = Math.sin(pitch);
 
-    const cx = width * 0.5;
-    const cy = height * 0.5;
+    const cx = width * 0.5 + (isExport ? 0 : state.panX);
+    const cy = height * 0.5 + (isExport ? 0 : state.panY);
     const baseFontPx =
       Math.max(5.2, (state.worldHeight / Math.max(24, state.sampleHeight)) * 0.96) *
       state.fontScale *
@@ -1266,11 +1272,17 @@
       if (Math.abs(state.velPitch) < 0.0001) state.velPitch = 0;
     }
 
-    // Smooth camera & scatter interpolation
+    // Smooth camera, zoom, pan & scatter interpolation
     const damp = 1 - Math.exp(-10 * dt);
     state.yaw += (state.targetYaw - state.yaw) * damp;
     state.pitch += (state.targetPitch - state.pitch) * damp;
     state.zoom += (state.targetZoom - state.zoom) * damp;
+    if (state.targetZoom <= 1.05) {
+      state.targetPanX = 0;
+      state.targetPanY = 0;
+    }
+    state.panX += (state.targetPanX - state.panX) * damp;
+    state.panY += (state.targetPanY - state.panY) * damp;
     state.scatter += (state.targetScatter - state.scatter) * (1 - Math.exp(-3.2 * dt));
     if (Math.abs(state.scatter - state.targetScatter) < 0.002) {
       state.scatter = state.targetScatter;
@@ -1512,18 +1524,96 @@
     sliderVals.glow.textContent = sliders.glow.value;
   }
 
-  // Event Listeners — Pointer Orbit
+  // Event Listeners — Pointer Orbit, Pinch-to-Zoom, Pan & Double-Tap (Mobile + Desktop)
+  const activePointers = new Map();
+  let pinchStartDist = 0;
+  let pinchStartZoom = 1;
+  let lastTapTime = 0;
+  let lastTapX = 0;
+  let lastTapY = 0;
+  let isPinching = false;
+
+  function getPinchDistance() {
+    const pts = Array.from(activePointers.values());
+    if (pts.length < 2) return 0;
+    const dx = pts[0].x - pts[1].x;
+    const dy = pts[0].y - pts[1].y;
+    return Math.hypot(dx, dy);
+  }
+
+  function getPinchCenter() {
+    const pts = Array.from(activePointers.values());
+    if (pts.length < 2) return { x: 0, y: 0 };
+    return {
+      x: (pts[0].x + pts[1].x) * 0.5,
+      y: (pts[0].y + pts[1].y) * 0.5
+    };
+  }
+
+  function clampPan(px, py, zoomLevel) {
+    const maxPanX = state.viewW * 0.45 * Math.max(0, zoomLevel - 0.85);
+    const maxPanY = state.viewH * 0.45 * Math.max(0, zoomLevel - 0.85);
+    return {
+      x: clamp(px, -maxPanX, maxPanX),
+      y: clamp(py, -maxPanY, maxPanY)
+    };
+  }
+
   viewport.addEventListener("pointerdown", (e) => {
     if (e.target.closest("button")) return;
-    state.dragging = true;
-    state.velYaw = 0;
-    state.velPitch = 0;
-    state.lastX = e.clientX;
-    state.lastY = e.clientY;
-    viewport.setPointerCapture(e.pointerId);
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try {
+      viewport.setPointerCapture(e.pointerId);
+    } catch {}
+
+    if (activePointers.size === 2) {
+      // Begin smooth 2-finger pinch zoom
+      isPinching = true;
+      state.dragging = false;
+      state.velYaw = 0;
+      state.velPitch = 0;
+      pinchStartDist = Math.max(10, getPinchDistance());
+      pinchStartZoom = state.targetZoom;
+      return;
+    }
+
+    if (activePointers.size === 1) {
+      // Double-tap on touch devices to quickly zoom in/out at tap spot
+      if (e.pointerType === "touch") {
+        const now = performance.now();
+        const distTap = Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY);
+        if (now - lastTapTime < 300 && distTap < 32) {
+          if (state.targetZoom > 1.35) {
+            state.targetZoom = 1;
+            state.targetPanX = 0;
+            state.targetPanY = 0;
+          } else {
+            const rect = viewport.getBoundingClientRect();
+            const relX = e.clientX - rect.left - rect.width * 0.5;
+            const relY = e.clientY - rect.top - rect.height * 0.5;
+            state.targetZoom = 2.8;
+            const clamped = clampPan(-relX * 1.4, -relY * 1.4, state.targetZoom);
+            state.targetPanX = clamped.x;
+            state.targetPanY = clamped.y;
+          }
+          lastTapTime = 0;
+          return;
+        }
+        lastTapTime = now;
+        lastTapX = e.clientX;
+        lastTapY = e.clientY;
+      }
+
+      state.dragging = true;
+      state.velYaw = 0;
+      state.velPitch = 0;
+      state.lastX = e.clientX;
+      state.lastY = e.clientY;
+    }
   });
 
   viewport.addEventListener("pointerenter", (e) => {
+    if (e.pointerType !== "mouse") return;
     const rect = viewport.getBoundingClientRect();
     state.isHovering = true;
     state.hoverX = clamp((e.clientX - rect.left) / rect.width, 0, 1);
@@ -1531,16 +1621,44 @@
   });
 
   viewport.addEventListener("pointermove", (e) => {
-    const rect = viewport.getBoundingClientRect();
-    state.isHovering = true;
-    state.hoverX = clamp((e.clientX - rect.left) / rect.width, 0, 1);
-    state.hoverY = clamp((e.clientY - rect.top) / rect.height, 0, 1);
+    if (activePointers.has(e.pointerId)) {
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    if (e.pointerType === "mouse") {
+      const rect = viewport.getBoundingClientRect();
+      state.isHovering = true;
+      state.hoverX = clamp((e.clientX - rect.left) / rect.width, 0, 1);
+      state.hoverY = clamp((e.clientY - rect.top) / rect.height, 0, 1);
+    }
+
+    // Smooth 2-finger pinch-to-zoom
+    if (isPinching && activePointers.size >= 2) {
+      const dist = getPinchDistance();
+      if (pinchStartDist > 0) {
+        const nextZoom = clamp(pinchStartZoom * (dist / pinchStartDist), 0.6, 4.5);
+        state.targetZoom = nextZoom;
+        const clamped = clampPan(state.targetPanX, state.targetPanY, nextZoom);
+        state.targetPanX = clamped.x;
+        state.targetPanY = clamped.y;
+      }
+      return;
+    }
 
     if (!state.dragging) return;
     const dx = e.clientX - state.lastX;
     const dy = e.clientY - state.lastY;
     state.lastX = e.clientX;
     state.lastY = e.clientY;
+
+    // When zoomed in on touch (or dragging with shift), pan smoothly to inspect text!
+    if (e.pointerType === "touch" && state.targetZoom > 1.18) {
+      const clamped = clampPan(state.targetPanX + dx, state.targetPanY + dy, state.targetZoom);
+      state.targetPanX = clamped.x;
+      state.targetPanY = clamped.y;
+      return;
+    }
+
     const dYaw = dx * 0.0065;
     const dPitch = dy * 0.0055;
     state.velYaw = dYaw * 0.65;
@@ -1549,12 +1667,28 @@
     state.targetPitch = clamp(state.targetPitch + dPitch, -0.75, 0.75);
   });
 
-  viewport.addEventListener("pointerleave", () => {
-    state.isHovering = false;
+  viewport.addEventListener("pointerleave", (e) => {
+    if (e.pointerType === "mouse") {
+      state.isHovering = false;
+    }
   });
 
-  const endDrag = () => {
-    state.dragging = false;
+  const endDrag = (e) => {
+    if (e && activePointers.has(e.pointerId)) {
+      activePointers.delete(e.pointerId);
+    }
+    if (activePointers.size < 2) {
+      isPinching = false;
+      pinchStartDist = 0;
+    }
+    if (activePointers.size === 1) {
+      const remaining = Array.from(activePointers.values())[0];
+      state.lastX = remaining.x;
+      state.lastY = remaining.y;
+      state.dragging = true;
+    } else if (activePointers.size === 0) {
+      state.dragging = false;
+    }
   };
   viewport.addEventListener("pointerup", endDrag);
   viewport.addEventListener("pointercancel", endDrag);
@@ -1563,11 +1697,25 @@
     "wheel",
     (e) => {
       e.preventDefault();
-      const delta = e.deltaY > 0 ? -0.08 : 0.08;
-      state.targetZoom = clamp(state.targetZoom + delta, 0.55, 2.4);
+      const delta = e.deltaY > 0 ? -0.14 : 0.14;
+      state.targetZoom = clamp(state.targetZoom + delta, 0.6, 4.5);
+      const clamped = clampPan(state.targetPanX, state.targetPanY, state.targetZoom);
+      state.targetPanX = clamped.x;
+      state.targetPanY = clamped.y;
     },
     { passive: false }
   );
+
+  // Compact on-screen zoom buttons (great for one-handed mobile use)
+  zoomInBtn.addEventListener("click", () => {
+    state.targetZoom = clamp(state.targetZoom * 1.35, 0.6, 4.5);
+  });
+  zoomOutBtn.addEventListener("click", () => {
+    state.targetZoom = clamp(state.targetZoom / 1.35, 0.6, 4.5);
+    const clamped = clampPan(state.targetPanX, state.targetPanY, state.targetZoom);
+    state.targetPanX = clamped.x;
+    state.targetPanY = clamped.y;
+  });
 
   // Drag & Drop photo upload
   ["dragenter", "dragover"].forEach((ev) => {
@@ -1718,6 +1866,8 @@
     state.targetYaw = 0;
     state.targetPitch = 0;
     state.targetZoom = 1;
+    state.targetPanX = 0;
+    state.targetPanY = 0;
   });
 
   // High-Res Studio UHD PNG Export (2400px crisp anti-aliased output)
