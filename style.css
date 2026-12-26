@@ -240,11 +240,19 @@ body {
 }
 
 .group-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-muted);
+}
+
+.group-title svg {
+  color: var(--accent-2);
+  flex-shrink: 0;
 }
 
 .field-label {
@@ -482,6 +490,7 @@ input[type="range"]::-webkit-slider-thumb:hover {
   top: 16px;
   right: 16px;
   z-index: 25;
+  gap: 7px;
   padding: 8px 14px;
   border-radius: 999px;
   border: 1px solid var(--panel-border);
